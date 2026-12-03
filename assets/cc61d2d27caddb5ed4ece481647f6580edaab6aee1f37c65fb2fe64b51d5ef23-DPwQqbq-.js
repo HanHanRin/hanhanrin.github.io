@@ -1,0 +1,176 @@
+var e={html:`<!doctype html><!--
+SPDX-License-Identifier: MIT
+Original research HTML Copyright (c) 2026 particle dance contributors.
+This is an independent native Web API research implementation based only on public
+behavior descriptions, official demonstrations, or visual style references.
+No upstream component, translated component, or upstream source file is distributed.
+Upstream names, fixed reference URLs and license restrictions are retained below.
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions: The above copyright notice and this
+permission notice shall be included in all copies or substantial portions of
+the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>指针视差立体挤出文字 · 线索实验室</title>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(circle at 50% 45%, #fafcff 0%, #e7eef7 72%, #d8e3f0 100%)}
+.stage{position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;background:radial-gradient(circle at 50% 45%, #fafcff 0%, #e7eef7 72%, #d8e3f0 100%);user-select:none;-webkit-user-select:none}
+.overlay-label{position:absolute;left:16px;top:14px;z-index:5;pointer-events:none;font:600 10px/1.2 ui-monospace,SFMono-Regular,monospace;letter-spacing:.1em;text-transform:uppercase;color:#5c728c}
+.overlay-value{position:absolute;right:16px;bottom:14px;z-index:5;pointer-events:none;font:600 11px/1.2 ui-monospace,SFMono-Regular,monospace;color:#1f3b61;background:rgba(255,255,255,.88);border:1px solid #c9d7e7;border-radius:999px;padding:4px 10px;backdrop-filter:blur(6px)}
+
+.dt-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(38,76,128,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(38,76,128,.06) 1px,transparent 1px);background-size:32px 32px;pointer-events:none}
+.dt-scene{position:absolute;inset:0;display:grid;place-items:center;perspective:900px}
+.dt-stack{position:relative;transform-style:preserve-3d;will-change:transform}
+.dt-layer{position:absolute;left:50%;top:50%;white-space:nowrap;font:900 clamp(54px,11vw,108px)/1 Inter,"PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:-.04em;transform:translate(-50%,-50%);pointer-events:none}
+.dt-layer.top{position:relative;left:auto;top:auto;transform:none}
+[data-preview="true"] .dt-layer{font-size:84px}
+</style>
+</head>
+<body>
+<div class="stage" id="stage" data-preview="true">
+  <span class="overlay-label">DEPTH TEXT · LAYERED EXTRUSION</span>
+  
+  <div class="dt-grid" aria-hidden="true"></div>
+  <div class="dt-scene" id="dt-scene">
+    <div class="dt-stack" id="dt-stack"></div>
+  </div>
+  <span class="overlay-value" id="readout">DEPTH 14 · PARALLAX</span>
+</div>
+<script>
+(() => {
+  const IS_PREVIEW = true;
+  const stage = document.getElementById('stage');
+  const readout = document.getElementById('readout');
+  const statusPill = document.getElementById('status-pill');
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function setBadge(text) {
+    if (readout) readout.textContent = text;
+    if (statusPill) statusPill.textContent = text;
+  }
+
+  const stack = document.getElementById('dt-stack');
+  const words = ['DEPTH', '纵深视差', 'SOLID 3D', '立体字场'];
+  const themes = [
+    { name: 'COBALT', stops: ['#12223d', '#1e4282', '#2867c7', '#18a7a0', '#eef8ff'], topStroke: '#193560' },
+    { name: 'SUNSET', stops: ['#331527', '#7b2847', '#c84b49', '#eb8f47', '#fff8ee'], topStroke: '#571e36' },
+    { name: 'FOREST', stops: ['#102624', '#164c45', '#1b7b6e', '#58bc9c', '#f2fffb'], topStroke: '#133b36' },
+  ];
+  const LAYERS = 15;
+  let wordIdx = 0;
+  let themeIdx = 0;
+  let depth = 18;
+  let targetX = 0.55;
+  let targetY = -0.35;
+  let curX = targetX;
+  let curY = targetY;
+  let pointerInside = false;
+
+  function hexToRgb(h) {
+    const n = parseInt(h.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function mixColor(stops, t) {
+    const seg = t * (stops.length - 1);
+    const i = Math.min(stops.length - 2, Math.floor(seg));
+    const f = seg - i;
+    const a = hexToRgb(stops[i]);
+    const b = hexToRgb(stops[i + 1]);
+    return \`rgb(\${Math.round(a[0] + (b[0] - a[0]) * f)},\${Math.round(a[1] + (b[1] - a[1]) * f)},\${Math.round(a[2] + (b[2] - a[2]) * f)})\`;
+  }
+
+  let nodes = [];
+  function rebuild() {
+    stack.replaceChildren();
+    nodes = [];
+    const text = words[wordIdx];
+    const theme = themes[themeIdx];
+    for (let i = 0; i < LAYERS; i++) {
+      const span = document.createElement('span');
+      const isTop = i === LAYERS - 1;
+      span.className = 'dt-layer' + (isTop ? ' top' : '');
+      span.textContent = text;
+      const ratio = i / (LAYERS - 1);
+      span.style.color = mixColor(theme.stops, ratio);
+      if (isTop) {
+        span.style.color = '#ffffff';
+        span.style.textShadow = \`0 2px 10px rgba(18,34,61,.22), 0 0 1px \${theme.topStroke}\`;
+      } else if (i === 0) {
+        span.style.filter = 'blur(8px)';
+        span.style.opacity = '0.28';
+      }
+      stack.appendChild(span);
+      nodes.push(span);
+    }
+    render();
+  }
+
+  function render() {
+    const ox = -curX * depth * 1.45;
+    const oy = -curY * depth * 1.25;
+    stack.style.transform = \`rotateX(\${(-curY * 14).toFixed(2)}deg) rotateY(\${(curX * 18).toFixed(2)}deg)\`;
+    for (let i = 0; i < LAYERS; i++) {
+      const d = (LAYERS - 1 - i) / (LAYERS - 1);
+      const dx = ox * d;
+      const dy = oy * d;
+      if (i === LAYERS - 1) {
+        nodes[i].style.transform = 'none';
+      } else {
+        nodes[i].style.transform = \`translate(calc(-50% + \${dx.toFixed(2)}px), calc(-50% + \${dy.toFixed(2)}px))\`;
+      }
+    }
+    setBadge(\`\${themes[themeIdx].name} · \${Math.round(depth)}PX · (\${(curX * 100).toFixed(0)}, \${(curY * 100).toFixed(0)})\`);
+  }
+
+  stage.addEventListener('pointermove', (e) => {
+    const r = stage.getBoundingClientRect();
+    targetX = ((e.clientX - r.left) / r.width - 0.5) * 2;
+    targetY = ((e.clientY - r.top) / r.height - 0.5) * 2;
+    pointerInside = true;
+  });
+  stage.addEventListener('pointerleave', () => {
+    pointerInside = false;
+  });
+
+  const btnWord = document.getElementById('btn-word');
+  const btnTheme = document.getElementById('btn-theme');
+  const btnReset = document.getElementById('btn-reset');
+  const rngDepth = document.getElementById('rng-depth');
+  const outDepth = document.getElementById('out-depth');
+
+  if (btnWord) btnWord.onclick = () => { wordIdx = (wordIdx + 1) % words.length; rebuild(); };
+  if (btnTheme) btnTheme.onclick = () => { themeIdx = (themeIdx + 1) % themes.length; rebuild(); };
+  if (btnReset) btnReset.onclick = () => { targetX = 0.55; targetY = -0.35; depth = 18; if (rngDepth) { rngDepth.value = '18'; outDepth.textContent = '18px'; } render(); };
+  if (rngDepth) rngDepth.oninput = () => { depth = Number(rngDepth.value); outDepth.textContent = depth + 'px'; render(); };
+
+  rebuild();
+  if (!reduced.matches) {
+    let last = performance.now();
+    function tick(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (IS_PREVIEW || !pointerInside) {
+        targetX = Math.cos(now * 0.00125) * 0.78;
+        targetY = Math.sin(now * 0.00095) * 0.62;
+      }
+      const ease = 1 - Math.exp(-9 * dt);
+      curX += (targetX - curX) * ease;
+      curY += (targetY - curY) * ease;
+      render();
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+})();
+<\/script>
+</body>
+</html>
+`};export{e as default};
